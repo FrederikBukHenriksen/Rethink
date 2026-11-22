@@ -59,3 +59,9 @@ Læs søgelisterne med scriptet `tools/dba_scan.js` i stedet for at læse sidern
 
 - DBA viser højst 50 sider pr. søgning med ca. 53 kort pr. side, altså ca. 2650 annoncer. Søgninger med op til ca. 2600 resultater kan læses til ende (testet: "Louis Poulsen loftlampe" 1756/1756, "Pan" 2644/2644). Søgninger med flere resultater er ufuldstændige og skal opdeles (model, type, farve, pris, dato). "Kina" gav kun 2650 af 3972.
 - Den tidligere angivelse "ca. 1.000 resultater" og "ca. 54 af 1755" var en fejltolkning, fordi siderne blev læst som tekst og kun første side blev læst.
+
+## Billeder (`image`)
+
+- Læs `og:image` på annoncesiden (regex på `property="og:image"`), enten i fanen eller med same-origin `fetch('/recommerce/forsale/item/<id>')` fra en dba.dk-fane. Se `tools/og_image.js`: 100+ annoncer på ét kald (6 ad gangen).
+- Mønster: `https://images.dbastatic.dk/dynamic/1280w/item/<id>/<hash>`. Ældre annoncer kan have `https://images.dbastatic.dk/dynamic/1280w/2024/11/vertical-0/<hash>`.
+- Er annoncen solgt eller fjernet, giver DBA logoet `https://www.dba.dk/android-chrome-192x192.png`. Det må ikke skrives som `image`. Lad feltet stå tomt, og skriv det i `check`.

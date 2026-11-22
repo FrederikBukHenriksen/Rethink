@@ -136,7 +136,7 @@ The writer reads `cand-*.txt`, opens each listing page, judges it per `SETUP.md`
 
 The availability agent writes its result to `check-<unit>.md` and returns `<n> til salg / <n> væk / <n> reserveret / <n> uklar`. Create the `write` unit for it. The writer applies the updates (`SETUP.md` section 6, "Known finds").
 
-**A subagent cannot write to the database** (`network_off` or a missing tool): mark the unit `blokeret` with "kan ikke skrive til siden" and keep its files. Do not write the finds yourself.
+**A subagent cannot write to the database** (`network_off` or a missing tool): mark the unit `blokeret` with "kan ikke skrive til siden" and keep its files. Do not write the finds yourself. Put the unit's results in a project document under `claude/` so they are not lost, and say in the run note that they still have to be written from a chat opened from the artifact's page.
 
 **A subagent cannot be started at all:** do the unit yourself with the same brief. Keep only the short result in your context.
 

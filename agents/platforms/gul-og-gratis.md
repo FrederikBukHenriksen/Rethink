@@ -34,3 +34,7 @@ Platformsfil for platform-søgeagenten. Læses sammen med den generelle brief. A
 ## Dækningsgrænse
 
 - Gul og Gratis viser højst ca. 60 annoncer pr. søgning. Paginering (`&side=2`) virker ikke. Brede søgninger som "Kina", "Magasinholder" og "1-2-3 stol" er derfor ufuldstændige og skal opdeles (model, type, farve, pris).
+
+## Billeder (`image`)
+
+- `og:image` på annoncesiden giver hovedbilledet, fx `https://assets.guloggratis.dk/images/<uuid>/<uuid>-640x480.webp`. Skriv URL'en i `image`.

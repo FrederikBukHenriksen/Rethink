@@ -1,3 +1,5 @@
+> **Udgået (2026-11-20):** Der bruges ikke længere en separat verificeringsagent. Fundene vurderes af `write`-agenten ud fra annoncen (`SETUP.md` afsnit 4). Filen bevares kun som historik og må ikke bruges i en kørsel.
+
 > Not used from 2026-11-20. The user decided that no separate verification agent is used. The main agent judges each listing from its listing page (SETUP.md, section 4). This file is kept only as a reference.
 
 # Verification agent
