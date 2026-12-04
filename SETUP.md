@@ -25,20 +25,20 @@ A run only adds to the page. It never removes finds. Listings that disappear are
 
 ## 0. Start button on the page
 
-The page has a "Start søgning" button at the very top (owner only). It writes `requests/search` with `{status: "bestilt", scope: "alle", requestedAt}`. `scope: "alle"` means: search every active row of every category, on every platform set to `true` on the row. At the start of any run, read `requests/search`. If `status` is `bestilt`, set it to `kører` with `startedAt`, run the search (all categories; each platform covers the rows of every category before the run moves to the next platform, see `RUN.md`; section 1 step 1 does not ask which category when `scope` is `alle`), and at the end set `status` to `færdig` with `finishedAt`. Pin writes with `if_version`. The button is disabled while the status is `bestilt` or `kører`. If a run fails, set `status` to `færdig` with a `note` saying what failed, so the button works again. The page cannot start Claude by itself: a scheduled run or the user starting a session picks the request up.
+The page has a "Start søgning" button at the very top (owner only). It writes `requests/search` with `{status: "bestilt", scope: "alle", requestedAt}`. `scope: "alle"` means: search every active row of every category, on every platform. At the start of any run, read `requests/search`. If `status` is `bestilt`, set it to `kører` with `startedAt`, run the search (all categories; each platform covers the rows of every category before the run moves to the next platform, see `RUN.md`; section 1 step 1 does not ask which category when `scope` is `alle`), and at the end set `status` to `færdig` with `finishedAt`. Pin writes with `if_version`. The button is disabled while the status is `bestilt` or `kører`. If a run fails, set `status` to `færdig` with a `note` saying what failed, so the button works again. The page cannot start Claude by itself: a scheduled run or the user starting a session picks the request up.
 
 If `requests/search` does not exist when a scheduled run starts, the run creates it with `status: "kører"` and `startedAt`, and finishes it as described above. A scheduled run is not a button press, so it does not need `bestilt`.
 
 ## 1. Start-of-run gate
 
-Standing rule from the user: when the user asks for a search, search every active row of the category's `targets` and every platform set to `true` on the row. Never ask which rows or platforms to run, and never limit a run to the platforms or rows searched most recently.
+Standing rule from the user: when the user asks for a search, search every active row of the category's `targets` on every platform. Every search string of a row runs on every platform; a row's `platforms` settings no longer limit where it is searched (the user's decision, 2026-12-04). Never ask which rows or platforms to run, and never limit a run to the platforms or rows searched most recently.
 
 
 At the beginning of every new run, do not search any marketplace yet.
 
 1. Read the `categories` collection from the page database. If the request `scope` is `alle`, or the user asks for all searches, search every category in turn. Otherwise, if there is more than one category, ask which one to search. If there is one, use it and say which.
 2. Read the search list: list the `targets` collection with `db_list` and keep the documents whose `category` = the chosen slug (page through with the cursor). Verify that it has active rows and that the required fields can be read (see section 2). Report how many rows were read. Do NOT look for, open or ask for an Excel workbook. If the targets cannot be read, or the category has no rows, stop and tell the user.
-3. Decide the platforms of this run. Do not ask the user. The platforms of the run are all platforms that appear as keys in the targets' `platforms` objects, unless the user's request explicitly names the platforms to search. If the user names platforms, search only those. Say which platforms the run covers.
+3. Decide the platforms of this run. Do not ask the user. The platforms of the run are all platforms in the platform order in `RUN.md` section 2, plus any other platform that appears as a key in a target's `platforms` object, unless the user's request explicitly names the platforms to search. If the user names platforms, search only those. Say which platforms the run covers.
 4. Decide the time window for each platform of the run. Do not ask the user. See "Time window" below.
 5. Start. Do not wait for an answer, unless step 1 or 2 needs one.
 
@@ -46,12 +46,12 @@ At the beginning of every new run, do not search any marketplace yet.
 
 The time window is set per target (row) and per platform, never per platform alone. Do not ask the user about it.
 
-For each target row and each platform where the row's `platforms` value is `true`:
+For each target row and each platform of the run:
 
 - If the row has never been searched on that platform, search the whole platform for that row, with no time limit.
 - If the row has been searched on that platform before, search only for listings published after the start time of the newest **complete** search of that row on that platform. Find it in the `searched` field of the newest run document that covers the row and the platform. A search that was not complete never counts.
-- A new row, or a row whose `platforms` value for a platform turns `true`, is searched on that whole platform, even if the platform was searched recently for other rows. Searching one row never sets or changes the cutoff of another row.
-- **A change of criteria starts a new full search.** If any of these fields on a row changes: `model`, `designers`, `producers`, `types`, `keywords`, `excludeKeywords`, `colorsAllowed`, `colorsRejected`, `maxPrice`, or `images`, the row is searched again on every platform it is `true` on, with no cutoff. Compare the new criteria with the criteria in the run document where the row's `searched` value comes from. Do not compare with the live target alone. Use judgement on the outcome:
+- A new row, or a row that has never been searched completely on a platform (also a row that used to be set to `false` for it), is searched on that whole platform, even if the platform was searched recently for other rows. Searching one row never sets or changes the cutoff of another row.
+- **A change of criteria starts a new full search.** If any of these fields on a row changes: `model`, `designers`, `producers`, `types`, `keywords`, `excludeKeywords`, `colorsAllowed`, `colorsRejected`, `maxPrice`, or `images`, the row is searched again on every platform, with no cutoff. Compare the new criteria with the criteria in the run document where the row's `searched` value comes from. Do not compare with the live target alone. Use judgement on the outcome:
   - Listings that are new to the row are added as usual.
   - Existing finds of the row are re-checked against the new criteria. If a find no longer matches, do not delete it. Set `check` to say which criterion it fails, and keep it on the page.
   - Record in the run document that the row was searched because the criteria changed, and which fields changed.
@@ -102,9 +102,9 @@ Fields:
 - `colorsRejected`: reject these colours.
 - `maxPrice`: `null` means no ceiling.
 - `images`: reference images, if any.
-- `platforms`: object `{ "<platform>": true|false }`. `true` means this row is searched on that platform. `false` or missing means it is not. Read the platform names from the keys. Do not use a fixed list.
+- `platforms`: object `{ "<platform>": true|false }`. **Ignored for searching** (the user's decision, 2026-12-04): every row is searched on every platform of the run, whatever this field says. The keys still add platforms to the run (section 1, step 3).
 
-A row is searched on a platform only if the platform is part of this run (section 1, step 3) and the row's `platforms` value for it is `true`. Do not search a row on a platform set to `false`, not even when it looks like a good match. A row with no `true` at all is not searched anywhere. List such rows in the coverage and in the reply, so the user can see it was not a mistake.
+Every active row is searched on every platform that is part of this run (section 1, step 3), with all its search strings. A `false` in the row's `platforms`, or a row with no `true` at all, does not exclude anything.
 
 Trim values and drop empty ones. If a field is missing, renamed or ambiguous, do not guess. Leave that target out of the run, write the problem in the run document, and continue with the other targets.
 
@@ -130,7 +130,7 @@ Referencebilleder: <filenames>
 
 ## 3. Start the subagents
 
-Search one platform at a time, in the order in `RUN.md` section 2. Within the platform, start one subagent per work unit: one target row that is `true` for the platform, or part of a large row. Run up to 3 at the same time (`RUN.md` section 4). If a platform has no rows set to `true`, it gets no units. Say so.
+Search one platform at a time, in the order in `RUN.md` section 2. Within the platform, start one subagent per work unit: one active target row, or part of a large row. Run up to 3 at the same time (`RUN.md` section 4). Every platform gets a unit for every active row.
 
 Every subagent works only in the user's Chrome (Claude in Chrome tools) in its own tab, and closes that tab at the end. It never uses headless browsers, curl, Playwright or ordinary web search.
 
@@ -179,7 +179,6 @@ In every case:
 - A find needs a listing URL, a price and evidence of the listing date (`listedAt`). Without all three, drop it and say why in the run's coverage. Exception: on platforms that show no listing date (Vinted, Facebook Marketplace, Gul og Gratis), follow `RUN.md` section 7. A missing date is never a reason to drop such a find.
 - Deduplicate on the find id (`<platform>-<listing id>`). A listing that already exists in `finds` is updated (section 6), never added twice. The same listing can fit several rows: keep it under its best-fitting row.
 - A platform that could not be searched is reported as not searched, never as "no finds".
-- A row that is not set to `true` for a platform is reported in the coverage as "fravalgt" for that platform, never as "no finds".
 - Do not say a platform was exhaustively checked if access, login, sorting or pagination limited the search.
 - Do not claim a listing is available unless the listing page supports it.
 - **Valuta (DKK).** `price`, `priceHistory` og `price` i `priceNote`-logikken skal altid være i DKK. Hvis annoncen oplyser en pris i EUR (fx `295 €`, `EUR 120`, `1.600 € VB`), omregnes med kurs **7,46** (DKK = EUR × 7,46, afrundet til hele kroner). Det oplyste EUR-beløb skrives i `priceNote` (fx `EUR 120, nuværende bud`), og `price` er den omregnede DKK-værdi. Et EUR-beløb må aldrig kopieres direkte til `price`. Svenske kroner (SEK) omregnes med ca. 0,68 DKK pr. SEK og skrives tilsvarende i `priceNote`. Kontroller efter hver skrivning, at `price` ≈ EUR × 7,46.
