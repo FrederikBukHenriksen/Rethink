@@ -12,3 +12,6 @@ og_image.js: indsættes i javascript_tool på en fane på platformens eget domæ
 - Kun DBA er afprøvet: 123 annoncer i ét kald. URL-mønster: `/recommerce/forsale/item/<id>`.
 - Genkend og drop DBA-logoet `android-chrome-192x192.png` (solgt/fjernet annonce).
 - Læs `window.__res` i bidder på ca. 20 linjer: javascript_tool afkorter output ved ca. 1000 tegn.
+
+migrate_targets.py: engangsflytning af søgelisten (2026-12-12). Gør `colorsAllowed`/`colorsRejected` til fritekstfeltet
+`requirements` og fjerner `platforms`. Input er `db_list targets` som JSON-linjer, output er `db_write`-ops med `ifVersion`.

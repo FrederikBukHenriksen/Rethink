@@ -4,7 +4,7 @@ Platform file for the platform search agent. Read together with the general brie
 
 ## Søgning
 
-- Add the word `lampe` to broad searches to reduce irrelevant results. Keep the model and designer terms.
+- Add the row's item type in Swedish (for example `lampa`, `stol`, `affisch`) to broad searches to reduce irrelevant results. Keep the model and designer terms.
 - Sort by newest where the platform supports it.
 
 ## Dato

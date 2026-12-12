@@ -20,8 +20,8 @@ The id is `<platform lowercase>-<listing id>`, for example `dba-26284641`, `vint
 |---|---|
 | `category` | Category slug, for example `lamper` |
 | `row` | Row number of the target in `targets` |
-| `name` | Short lamp name, for example `Flowerpot VP3, mat hvid` |
-| `type` | One lamp type in Danish, for example `Bordlampe`, `Loftlampe`, `Standerlampe`, `Væglampe` |
+| `name` | Short item name, for example `Flowerpot VP3, mat hvid` |
+| `type` | One item type in Danish, for example `Bordlampe`, `Loftlampe`, `Stol`, `Sofabord`, `Plakat`, `Vase` |
 | `colors` | List of colours in Danish with a capital letter, main colour first, for example `["Hvid", "Orange"]`. Use plain names: Hvid, Sort, Grå, Beige, Brun, Rød, Orange, Gul, Grøn, Blå, Lilla, Pink, Guld, Sølv, Messing, Krom, Træ |
 | `plat` | The platform's name as the page shows it: `DBA`, `Vinted`, `Tradera`, `Facebook Marketplace`, `Catawiki`, `Bidstrup`, `Woxholt`, `Palsgaard`, `Sikö`, `Lauritz`, `Gul og Gratis`, `Klein Anzeigen` or `Reshopper` |
 | `city` | City, or `by ukendt` |
@@ -46,7 +46,7 @@ The id is `<platform lowercase>-<listing id>`, for example `dba-26284641`, `vint
 
 ## `targets/<slug>-row-<N>` — one document per search-list row
 
-For example `lamper-row-5`. `{ "category": "lamper", "row": N, "model": "...", "designers": ["..."], "producers": ["..."] }`. `model` is an empty string when the row has no model. This is the search list itself and is edited by the user on the page. Its other fields (`types`, `keywords`, `excludeKeywords`, `colorsAllowed`, `colorsRejected`, `maxPrice`, `images`, `platforms`, `active`) are described in `SETUP.md` section 2. The filters on the page are built from these.
+For example `lamper-row-5`. `{ "category": "lamper", "row": N, "model": "...", "designers": ["..."], "producers": ["..."] }`. `model` is an empty string when the row has no model. This is the search list itself and is edited by the user on the page. Its other fields (`types`, `keywords`, `excludeKeywords`, `requirements`, `maxPrice`, `images`, `active`) are described in `SETUP.md` section 2. `requirements` is free text: what the item must meet or must not be. The hidden fields `types` / `type`, `keywordsSv`, `keywordsDe`, `keywordsEn` and `keywordsSource` are kept by Claude (`SETUP.md` section 2a). There is no `platforms` field: every row is searched on every platform. Rows written before 2026-12-12 may still carry `colorsAllowed`, `colorsRejected` and `platforms`; they are moved over by `tools/migrate_targets.py`. The filters on the page are built from these.
 
 ## `runs/<YYYY-MM-DD-HHMM>` — one document per run
 
@@ -75,4 +75,4 @@ Written by the page when the user taps a rating. The id is the same as the find'
 - Reasons for `nej`: `For dyrt`, `Dårlig stand`, `For langt væk`, `Forkert model`, `Forkert farve`, `Mistanke om kopi`, `Ikke vores stil`. For `godt`: `God pris`, `Sjælden model`, `Flot stand`. Several can be set. `koebt` has none.
 - `snapshot` is a copy of the find when it was rated, so later price changes do not change what the rating was about.
 - A find with no document here is not rated. Treat it as unknown, never as a "no".
-- `Forkert model`, `Forkert farve`, `Dårlig stand` and `Mistanke om kopi` say the search missed. `For dyrt`, `For langt væk` and `Ikke vores stil` say the lamp was right but not a good deal for the shop.
+- `Forkert model`, `Forkert farve`, `Dårlig stand` and `Mistanke om kopi` say the search missed. `For dyrt`, `For langt væk` and `Ikke vores stil` say the item was right but not a good deal for the shop.

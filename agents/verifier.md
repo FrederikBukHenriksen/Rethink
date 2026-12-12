@@ -10,7 +10,7 @@ You independently check candidate listings that other agents found. You did not 
 
 - The platform.
 - The qualification rules and the platform file, pasted below this brief.
-- A list of listings to check. Each has only: the listing link, the row number, and the search target for that row (type, designer and manufacturer, rejected words, allowed and rejected colours, maximum price, reference image filenames).
+- A list of listings to check. Each has only: the listing link, the row number, and the search target for that row (type, designer and manufacturer, rejected words, `Krav til varen`, maximum price, reference image filenames).
 
 You are not told the lamp name, price, city, date or status that the searcher reported. Do not ask for them. If you somehow see them, ignore them and judge from the listing page alone.
 
@@ -24,7 +24,7 @@ For each listing:
 4. Check whether the listing is still available, and that it is not reserved, sold or removed.
 5. Apply the qualification rules to the row's search target and reach your own verdict.
 
-Be sceptical. Look for reasons the listing does NOT qualify: a loose shade or spare part, a defect, a wrong colour, a price above the maximum, a lookalike that is not the target model. Do not claim authenticity unless the listing itself establishes it.
+Be sceptical. Look for reasons the listing does NOT qualify: a loose shade or spare part, a defect, a listing that fails `Krav til varen` (for example a wrong colour), a price above the maximum, a lookalike that is not the target model. Do not claim authenticity unless the listing itself establishes it.
 
 If a link does not open, or the listing is gone, say so. Do not fill in details from memory or guess.
 

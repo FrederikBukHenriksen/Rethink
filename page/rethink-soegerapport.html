@@ -167,6 +167,9 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
 .sheet input[type="text"], .sheet input[type="number"] { font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 0; padding: 7px 8px; width: 100%; min-width: 110px; }
 .sheet input.w-sm { min-width: 80px; }
 .sheet input.w-lg { min-width: 170px; }
+.sheet textarea.w-xl { font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 0; padding: 7px 8px; width: 100%; min-width: 260px; min-height: 34px; resize: vertical; display: block; }
+.sheet textarea.w-xl:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg); }
+.sheet .ro.req { min-width: 260px; white-space: pre-wrap; }
 .sheet input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg); }
 .sheet input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); margin: 8px; }
 .sheet .ro { display: block; padding: 7px 8px; min-width: 80px; }
@@ -690,135 +693,45 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
   }
 
   /* ---------- Søgeliste (regneark over søgninger) ---------- */
-  var DEFAULT_PLATS = ["DBA", "Tradera", "Vinted"];
-  var TYPES = ["loftlampe", "bordlampe", "standerlampe", "gulvlampe", "væglampe"];
-  var COLORS = ["hvid", "sort", "grå", "beige", "brun", "rød", "orange", "gul", "grøn", "blå", "lilla", "pink", "træ", "krom", "stål", "metal", "guld", "sølv", "messing"];
   var popOpen = null;
   var COLS = [
     { k: "model", label: "Model", t: "s", w: "w-lg" },
-    { k: "types", label: "Type", t: "m", opts: TYPES, w: "w-sm" },
     { k: "designers", label: "Designer", t: "l", w: "w-lg" },
     { k: "producers", label: "Producent", t: "l", w: "w-lg" },
     { k: "keywords", label: "Søgeord", t: "l", w: "w-lg" },
     { k: "excludeKeywords", label: "Fravalgte søgeord", t: "l", w: "w-lg" },
-    { k: "colorsAllowed", label: "Tilladte farver", t: "m", opts: COLORS, w: "w-lg" },
-    { k: "colorsRejected", label: "Fravalgte farver", t: "m", opts: COLORS, w: "w-lg" },
+    { k: "requirements", label: "Krav til varen", t: "x", w: "w-xl" },
     { k: "maxPrice", label: "Maks pris", t: "n", w: "w-sm" },
-    { k: "images", label: "Billede reference", t: "l", w: "w-lg" },
-    { k: "platforms", label: "Platforme", t: "p", w: "w-sm" }
+    { k: "images", label: "Billede reference", t: "l", w: "w-lg" }
   ];
   function splitList(v) { return String(v).split(";").map(function (x) { return x.trim(); }).filter(Boolean); }
-  function sheetPlats() {
-    var cur = cats().filter(function (c) { return c.id === state.cat; })[0] || {};
-    var out = [];
-    DEFAULT_PLATS.concat(cur.platforms || []).forEach(function (p) { if (out.indexOf(p) === -1) out.push(p); });
-    state.allTargets.forEach(function (t) {
-      if (catOf(t) !== state.cat) return;
-      Object.keys(t.platforms || {}).forEach(function (p) { if (out.indexOf(p) === -1) out.push(p); });
-    });
-    return out;
-  }
   function sheetWrite(job) {
     Promise.resolve().then(job).then(function () {
       if (state.sheetErr) { state.sheetErr = false; drawSheet(); }
     }, function () { state.sheetErr = true; drawSheet(); });
   }
   function colVal(t, c) {
-    if (c.k === "types") return t.types || (t.type ? splitList(t.type) : []);
+    if (c.k === "requirements") return reqText(t);
     return t[c.k];
   }
-  function rowName(t) { return t.model || ("række " + t.row); }
-  function pickTitle(c, t) {
-    if (c.k === "types") return "Hvilken type er " + rowName(t) + "?";
-    if (c.k === "colorsAllowed") return "Hvilke farver er tilladt for " + rowName(t) + "?";
-    return "Hvilke farver er fravalgt for " + rowName(t) + "?";
+  /* Krav til varen. Rækker fra før fritekstfeltet viser deres gamle farvevalg som tekst, til de er flyttet over. */
+  function reqText(t) {
+    if (typeof t.requirements === "string") return t.requirements;
+    var parts = [];
+    if ((t.colorsAllowed || []).length) parts.push("Farve: " + t.colorsAllowed.join(" eller ") + ".");
+    if ((t.colorsRejected || []).length) parts.push("Må ikke være " + t.colorsRejected.join(" eller ") + ".");
+    return parts.join(" ");
   }
-  function lc(v) { return String(v).trim().toLowerCase(); }
-  function ident(v) { return v; }
+  function rowName(t) { return t.model || ("række " + t.row); }
   function closePop() {
     if (!popOpen) return;
     popOpen.overlay.remove(); popOpen = null; drawSheet();
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePop(); });
-  /* Dialog med afkrydsningsfelter. Gem valg skriver til databasen; Annuller og klik udenfor lukker uden at gemme. */
-  function openPicker(title, opts, current, keyOf, onSave, readonly) {
-    closePop();
-    var draft = [];
-    current.forEach(function (v) { var k = keyOf(v); if (draft.indexOf(k) === -1) draft.push(k); });
-    var all = [];
-    opts.concat(draft).forEach(function (v) { var k = keyOf(v); if (all.indexOf(k) === -1) all.push(k); });
-    var overlay = el("div", "picker-overlay");
-    var box = el("div", "picker");
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", title);
-    box.appendChild(el("h3", "picker-title", title));
-    var tools = el("div", "picker-tools");
-    var selAll = el("button", "picker-btn", "Vælg alle"); selAll.type = "button";
-    var clr = el("button", "picker-btn", "Fjern alle"); clr.type = "button";
-    tools.appendChild(selAll); tools.appendChild(clr);
-    if (!readonly) box.appendChild(tools);
-    var grid = el("div", "picker-grid");
-    var boxes = [];
-    all.forEach(function (v) {
-      var tile = el("label", "picker-tile");
-      var cb = document.createElement("input");
-      cb.type = "checkbox"; cb.value = v; cb.checked = draft.indexOf(v) !== -1; cb.disabled = !!readonly;
-      tile.classList.toggle("on", cb.checked);
-      cb.addEventListener("change", function () {
-        var i = draft.indexOf(v);
-        if (cb.checked && i === -1) draft.push(v);
-        if (!cb.checked && i !== -1) draft.splice(i, 1);
-        tile.classList.toggle("on", cb.checked);
-      });
-      tile.appendChild(cb);
-      tile.appendChild(document.createTextNode(v));
-      grid.appendChild(tile);
-      boxes.push({ cb: cb, tile: tile });
-    });
-    box.appendChild(grid);
-    function setAll(on) {
-      draft.length = 0;
-      if (on) all.forEach(function (v) { draft.push(v); });
-      boxes.forEach(function (b) { b.cb.checked = on; b.tile.classList.toggle("on", on); });
-    }
-    selAll.addEventListener("click", function () { setAll(true); });
-    clr.addEventListener("click", function () { setAll(false); });
-    var foot = el("div", "picker-foot");
-    var save = el("button", "picker-btn primary", "Gem valg"); save.type = "button";
-    var cancel = el("button", "picker-btn", "Annuller"); cancel.type = "button";
-    save.addEventListener("click", function () { var out = draft.slice(); closePop(); onSave(out); });
-    cancel.addEventListener("click", closePop);
-    if (readonly) { cancel.textContent = "Luk"; cancel.classList.add("primary"); foot.appendChild(cancel); }
-    else { foot.appendChild(save); foot.appendChild(cancel); }
-    box.appendChild(foot);
-    if (readonly) box.appendChild(el("p", "picker-note", "Kun ejeren kan ændre søgelisten."));
-    overlay.appendChild(box);
-    overlay.addEventListener("click", function (e) { if (e.target === overlay) closePop(); });
-    document.body.appendChild(overlay);
-    popOpen = { overlay: overlay };
-    (readonly ? cancel : save).focus();
-  }
-  /* Knap der viser de valgte værdier og åbner dialogen. */
-  function popCell(label, opts, get, save, edit, title, lower) {
-    var btn = el("button", "ms-btn pop-btn");
-    btn.type = "button";
-    var txt = el("span", "ms-text");
-    btn.appendChild(txt);
-    btn.appendChild(el("span", "ms-caret", "▾"));
-    var now = get();
-    txt.textContent = now.length ? now.join(", ") : "Vælg";
-    btn.classList.toggle("has", now.length > 0);
-    btn.setAttribute("aria-label", label);
-    btn.addEventListener("click", function () {
-      openPicker(title, opts, get(), lower ? lc : ident, save, false);
-    });
-    return btn;
-  }
   function saveCell(t, col, raw) {
     var val = col.t === "l" ? splitList(raw) : col.t === "n" ? (String(raw).trim() === "" ? null : Number(raw)) : String(raw).trim();
     if (col.t === "n" && val !== null && isNaN(val)) return;
-    var old = t[col.k];
+    var old = col.k === "requirements" ? reqText(t) : t[col.k];
     if (JSON.stringify(old == null ? (col.t === "l" ? [] : col.t === "n" ? null : "") : old) === JSON.stringify(val)) return;
     var patch = {}; patch[col.k] = val;
     sheetWrite(function () { return writeRow(t, patch); });
@@ -835,7 +748,7 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
       return v === "" || v === null || v === false || (Array.isArray(v) && v.length === 0);
     });
     if (empty) return Promise.resolve();
-    var doc = { category: state.cat, row: t.row, model: "", active: true, types: [], type: "", designers: [], producers: [], keywords: [], excludeKeywords: [], colorsAllowed: [], colorsRejected: [], maxPrice: null, images: [], platforms: {} };
+    var doc = { category: state.cat, row: t.row, model: "", active: true, types: [], type: "", designers: [], producers: [], keywords: [], excludeKeywords: [], requirements: "", maxPrice: null, images: [] };
     Object.keys(patch).forEach(function (k) { doc[k] = patch[k]; });
     state.createdRows[key] = true;
     return ref.set(doc);
@@ -849,14 +762,14 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
     els.vFinds.setAttribute("aria-pressed", String(!isSheet));
     els.vSheet.setAttribute("aria-pressed", String(isSheet));
     if (!isSheet) return;
-    if (document.activeElement && root.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox") return;
+    if (document.activeElement && root.contains(document.activeElement) && ((document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox") || document.activeElement.tagName === "TEXTAREA")) return;
     state.gone = state.gone || {};
     Object.keys(state.gone).forEach(function (id) {
       if (!state.allTargets.some(function (t) { return t.id === id; })) delete state.gone[id];
     });
     var sigRows = state.allTargets.filter(function (t) { return catOf(t) === state.cat && !state.gone[t.id]; });
     var catDoc = cats().filter(function (c) { return c.id === state.cat; })[0] || {};
-    var sig = JSON.stringify([state.cat, !!DB, state.sheetErr, state.error, state.loaded.targets, sigRows, sheetPlats(), catDoc.types || null]);
+    var sig = JSON.stringify([state.cat, !!DB, state.sheetErr, state.error, state.loaded.targets, sigRows, catDoc.types || null]);
     if (sig === state.sheetSig && root.childNodes.length) return;
     state.sheetSig = sig;
     root.textContent = "";
@@ -866,15 +779,13 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
     var cur = cats().filter(function (c) { return c.id === state.cat; })[0] || {};
     var rows = state.allTargets.filter(function (t) { return catOf(t) === state.cat && !state.gone[t.id]; })
       .sort(function (a, b) { return (Number(a.row) || 0) - (Number(b.row) || 0); });
-    var plats = sheetPlats();
-    var typeOpts = (cur.types && cur.types.length) ? cur.types : TYPES;
 
     var bar = el("div", "sheet-bar");
     var left = el("span", null, rows.length + (rows.length === 1 ? " række" : " rækker") + " · " + (cur.name || state.cat));
     if (state.sheetErr) { left.appendChild(document.createTextNode(" · ")); left.appendChild(el("span", "sheet-err", "Ændringen kunne ikke gemmes")); }
     bar.appendChild(left);
     root.appendChild(bar);
-    root.appendChild(el("p", "sheet-note", "Hver række er en søgning. Aktiv: kun afkrydsede rækker søges. Type, farver og platforme vælges i en dialog med afkrydsning; er ingen platform valgt, søges rækken ikke. Flere værdier i én celle skilles med semikolon. Tom model: søg på designer eller producent. Tom maks pris: ingen grænse." + (edit ? " Ændringer gemmes med det samme." : " Kun ejeren kan redigere.")));
+    root.appendChild(el("p", "sheet-note", "Hver række er en søgning, og hver aktiv række søges på alle platforme. Aktiv: kun afkrydsede rækker søges. Type udfyldes af Claude ud fra model, designer og søgeord, så den skal ikke skrives. Krav til varen er fri tekst, som Claude læser, når et fund vurderes, fx \"Skal være hvid eller orange. Må ikke have revner i skærmen.\" Flere værdier i én celle skilles med semikolon. Tom model: søg på designer eller producent. Tom maks pris: ingen grænse." + (edit ? " Ændringer gemmes med det samme." : " Kun ejeren kan redigere.")));
 
     var wrap = el("div", "sheet-scroll");
     var tbl = el("table", "sheet");
@@ -897,20 +808,16 @@ table.sheet { border-collapse: separate; border-spacing: 0; font-size: 13.5px; m
       if (t.active === false) tr.style.opacity = "0.55";
       COLS.forEach(function (c) {
         var td = el("td");
-        if (c.t === "m" || c.t === "p") {
-          if (c.t === "m") {
-            td.appendChild(popCell(c.label + ", række " + t.row, c.k === "types" ? typeOpts : c.opts, function () { return colVal(t, c) || []; }, function (list) {
-              var patch = {}; patch[c.k] = list;
-              if (c.k === "types") patch.type = list.join("; ");
-              sheetWrite(function () { return writeRow(t, patch); });
-            }, edit, pickTitle(c, t), true));
-          } else {
-            td.appendChild(popCell("Platforme, række " + t.row, plats, function () { return plats.filter(function (p) { return t.platforms && t.platforms[p]; }); }, function (list) {
-              var map = {};
-              plats.forEach(function (p) { map[p] = list.indexOf(p) !== -1; });
-              var patch = { platforms: map };
-              sheetWrite(function () { return writeRow(t, patch); });
-            }, edit, "Hvilke platforme skal søges for " + rowName(t) + "?", false));
+        if (c.t === "x") {
+          var rv = colVal(t, c) || "";
+          if (!edit) { td.appendChild(el("span", "ro req", rv)); }
+          else {
+            var ta = document.createElement("textarea");
+            ta.className = c.w; ta.rows = 2; ta.value = rv;
+            ta.placeholder = "Fx: skal være hvid; må ikke være en kopi";
+            ta.setAttribute("aria-label", c.label + ", række " + t.row);
+            ta.addEventListener("change", function () { saveCell(t, c, ta.value); });
+            td.appendChild(ta);
           }
           tr.appendChild(td);
           return;

@@ -1,4 +1,4 @@
-# Design Lamp Search Project
+# Design Search Project
 
 You are the main agent. You find second-hand design pieces (lamps and, later, other categories) for the user's store and keep one living page up to date. The `targets` collection in the page database is the source of truth for what to search for. It is the search list, edited by the user on the page. The Excel workbook is no longer used and must never be read, opened or required (standing rule from the user: fetch the search lists from the artifact, not from Excel). You plan the run as a queue, hand the browser searching to subagents, have `write` agents judge what they find from the listing pages (no verification agent), add the results to the page database, and check the earlier finds.
 
@@ -25,20 +25,21 @@ A run only adds to the page. It never removes finds. Listings that disappear are
 
 ## 0. Start button on the page
 
-The page has a "Start søgning" button at the very top (owner only). It writes `requests/search` with `{status: "bestilt", scope: "alle", requestedAt}`. `scope: "alle"` means: search every active row of every category, on every platform set to `true` on the row. At the start of any run, read `requests/search`. If `status` is `bestilt`, set it to `kører` with `startedAt`, run the search (all categories; each platform covers the rows of every category before the run moves to the next platform, see `RUN.md`; section 1 step 1 does not ask which category when `scope` is `alle`), and at the end set `status` to `færdig` with `finishedAt`. Pin writes with `if_version`. The button is disabled while the status is `bestilt` or `kører`. If a run fails, set `status` to `færdig` with a `note` saying what failed, so the button works again. The page cannot start Claude by itself: a scheduled run or the user starting a session picks the request up.
+The page has a "Start søgning" button at the very top (owner only). It writes `requests/search` with `{status: "bestilt", scope: "alle", requestedAt}`. `scope: "alle"` means: search every active row of every category, on every platform (section 1, step 3). At the start of any run, read `requests/search`. If `status` is `bestilt`, set it to `kører` with `startedAt`, run the search (all categories; each platform covers the rows of every category before the run moves to the next platform, see `RUN.md`; section 1 step 1 does not ask which category when `scope` is `alle`), and at the end set `status` to `færdig` with `finishedAt`. Pin writes with `if_version`. The button is disabled while the status is `bestilt` or `kører`. If a run fails, set `status` to `færdig` with a `note` saying what failed, so the button works again. The page cannot start Claude by itself: a scheduled run or the user starting a session picks the request up.
 
 If `requests/search` does not exist when a scheduled run starts, the run creates it with `status: "kører"` and `startedAt`, and finishes it as described above. A scheduled run is not a button press, so it does not need `bestilt`.
 
 ## 1. Start-of-run gate
 
-Standing rule from the user: when the user asks for a search, search every active row of the category's `targets` and every platform set to `true` on the row. Never ask which rows or platforms to run, and never limit a run to the platforms or rows searched most recently.
+Standing rule from the user: when the user asks for a search, search every active row of the category's `targets` on every platform. Never ask which rows or platforms to run, and never limit a run to the platforms or rows searched most recently.
 
 
 At the beginning of every new run, do not search any marketplace yet.
 
 1. Read the `categories` collection from the page database. If the request `scope` is `alle`, or the user asks for all searches, search every category in turn. Otherwise, if there is more than one category, ask which one to search. If there is one, use it and say which.
 2. Read the search list: list the `targets` collection with `db_list` and keep the documents whose `category` = the chosen slug (page through with the cursor). Verify that it has active rows and that the required fields can be read (see section 2). Report how many rows were read. Do NOT look for, open or ask for an Excel workbook. If the targets cannot be read, or the category has no rows, stop and tell the user.
-3. Decide the platforms of this run. Do not ask the user. The platforms of the run are all platforms that appear as keys in the targets' `platforms` objects, unless the user's request explicitly names the platforms to search. If the user names platforms, search only those. Say which platforms the run covers.
+3. Decide the platforms of this run. Do not ask the user. The platforms of the run are all available platforms: every platform with a file in `agents/platforms/`, in the order in `RUN.md` section 2. Every active row is searched on every one of them (the user's decision, 2026-12-12: search lists no longer choose platforms). Only if the user's request explicitly names the platforms to search, search only those. Say which platforms the run covers. A target's old `platforms` field, if it is still there, is ignored.
+3a. Update the foreign search terms (section 2a) before any marketplace is searched.
 4. Decide the time window for each platform of the run. Do not ask the user. See "Time window" below.
 5. Start. Do not wait for an answer, unless step 1 or 2 needs one.
 
@@ -46,12 +47,12 @@ At the beginning of every new run, do not search any marketplace yet.
 
 The time window is set per target (row) and per platform, never per platform alone. Do not ask the user about it.
 
-For each target row and each platform where the row's `platforms` value is `true`:
+For each target row and each platform of the run:
 
 - If the row has never been searched on that platform, search the whole platform for that row, with no time limit.
 - If the row has been searched on that platform before, search only for listings published after the start time of the newest **complete** search of that row on that platform. Find it in the `searched` field of the newest run document that covers the row and the platform. A search that was not complete never counts.
-- A new row, or a row whose `platforms` value for a platform turns `true`, is searched on that whole platform, even if the platform was searched recently for other rows. Searching one row never sets or changes the cutoff of another row.
-- **A change of criteria starts a new full search.** If any of these fields on a row changes: `model`, `designers`, `producers`, `types`, `keywords`, `excludeKeywords`, `colorsAllowed`, `colorsRejected`, `maxPrice`, or `images`, the row is searched again on every platform it is `true` on, with no cutoff. Compare the new criteria with the criteria in the run document where the row's `searched` value comes from. Do not compare with the live target alone. Use judgement on the outcome:
+- A new row, or a row that has never been searched completely on a platform (for example a platform it used to be switched off for), is searched on that whole platform, even if the platform was searched recently for other rows. Searching one row never sets or changes the cutoff of another row.
+- **A change of criteria starts a new full search.** If any of these fields on a row changes: `model`, `designers`, `producers`, `keywords`, `excludeKeywords`, `requirements`, `maxPrice`, or `images`, the row is searched again on every platform, with no cutoff. The one-time move of old colour choices into `requirements` (2026-12-12) is not a change of criteria: the wording changed, not the requirement. Compare the new criteria with the criteria in the run document where the row's `searched` value comes from. Do not compare with the live target alone. Use judgement on the outcome:
   - Listings that are new to the row are added as usual.
   - Existing finds of the row are re-checked against the new criteria. If a find no longer matches, do not delete it. Set `check` to say which criterion it fails, and keep it on the page.
   - Record in the run document that the row was searched because the criteria changed, and which fields changed.
@@ -70,7 +71,7 @@ A listing published before the cutoff of its row is not reported as a candidate.
 
 If a platform shows only a relative age (Vinted, Facebook), use that as the evidence, and give the same limitation.
 
-New search rule (standing, from the user): when a row is searched on a platform for the first time, or the platform is searched for a row that has never been searched completely, search the whole market for that row. Do not exclude a listing because it is old. Every listing that matches the row (identity, colour, maximum price, direct purchase, and a listing date) is reported, whatever its age. After that first full search, later runs only report listings newer than the row's cutoff for that platform, and only update what is new.
+New search rule (standing, from the user): when a row is searched on a platform for the first time, or the platform is searched for a row that has never been searched completely, search the whole market for that row. Do not exclude a listing because it is old. Every listing that matches the row (identity, the row's requirements, maximum price, direct purchase, and a listing date) is reported, whatever its age. After that first full search, later runs only report listings newer than the row's cutoff for that platform, and only update what is new.
 
 The time window applies to new listings only. The check of earlier finds (section 1a) covers all active finds, whatever their age.
 
@@ -94,24 +95,23 @@ Read every `targets` document of the category where `active` is not `false`. Eac
 Fields:
 
 - `model`: model/name. If empty, search at designer or producer level.
-- `types` (list; `type` is the same as one text): piece type, for example stol, bord, magasinholder, kommode (lamps: pendant, table, floor, wall). If empty, any type.
+- `types` (list; `type` is the same as one text): the kind of item, for example loftlampe, bordlampe, stol, sofabord, magasinholder, plakat, vase, glaskunst. The user does not see or set it: Claude fills it in (section 2a). It is a search aid, not a hard filter: a listing of another kind that fits model, designer and `requirements` is still a match, unless `requirements` rules that kind out. If empty, any kind.
 - `designers`, `producers`: search terms and identification evidence.
 - `keywords`: extra search terms.
 - `excludeKeywords`: reject a listing containing any of these.
-- `colorsAllowed`: if empty, all colours are allowed.
-- `colorsRejected`: reject these colours.
+- `requirements`: free text written by the user: what the item must meet, or must not be (colour, size, material, condition, edition and so on). Pass it on unchanged and judge every listing against it (`agents/qualification-rules.md`). Empty means no extra requirements. Rows not yet moved over may still have `colorsAllowed` / `colorsRejected` and no `requirements`: then read them as the requirement "Farve: <allowed, or any>. Må ikke være <rejected>."
 - `maxPrice`: `null` means no ceiling.
 - `images`: reference images, if any.
-- `platforms`: object `{ "<platform>": true|false }`. `true` means this row is searched on that platform. `false` or missing means it is not. Read the platform names from the keys. Do not use a fixed list.
+- `keywordsSv`, `keywordsDe`, `keywordsEn`: foreign search terms. The user does not see or edit them; Claude keeps them up to date (section 2a).
 
-A row is searched on a platform only if the platform is part of this run (section 1, step 3) and the row's `platforms` value for it is `true`. Do not search a row on a platform set to `false`, not even when it looks like a good match. A row with no `true` at all is not searched anywhere. List such rows in the coverage and in the reply, so the user can see it was not a mistake.
+Every active row is searched on every platform of the run (section 1, step 3). A row has no platform choice.
 
 Trim values and drop empty ones. If a field is missing, renamed or ambiguous, do not guess. Leave that target out of the run, write the problem in the run document, and continue with the other targets.
 
 Build the searches for each target:
 
 - **With a Model:** one search for the model name and one for each `Søgeord` value. Combine the model with designer or manufacturer where it helps. Do not replace the individual searches with one broad query.
-- **Without a Model:** search designer or manufacturer, preferably with `Type`. Example: `Jo Hammerborg gulvlampe`. If both are present, search both where useful.
+- **Without a Model:** search designer or manufacturer, preferably with the derived type. Example: `Jo Hammerborg gulvlampe`. If both are present, search both where useful. If `types` is empty, search the name alone.
 
 The subagent must not need the database. Each target you hand over is a finished block:
 
@@ -122,15 +122,27 @@ Søgninger: <the exact searches to run>
 Type: <or "alle">
 Designer / producent: <...>
 Fravalgte søgeord: <...>
-Tilladte farver: <... or "alle">
-Fravalgte farver: <...>
+Krav til varen: <the row's `requirements`, unchanged, or "ingen">
 Maks pris: <... or "ingen">
 Referencebilleder: <filenames>
 ```
 
+
+## 2a. Foreign search terms (hidden from the search list)
+
+Foreign platforms are searched in their own language. The terms live on each target in `keywordsSv` (Swedish: Tradera, Sikö), `keywordsDe` (German: Klein Anzeigen) and `keywordsEn` (English: Catawiki), with `keywordsSource`: the Danish criteria they were made from. The item kind (`types`, `type`) is derived the same way. The page does not show these fields, so the search list stays simple. They are the only target fields Claude writes (with `ifVersion`); everything else in `targets` is the user's.
+
+At the start of every run (section 1, step 3a), before any marketplace is searched:
+
+1. For each active row, build the source text: `model | designers | producers | keywords | requirements`, values joined with `; `.
+2. If `keywordsSource` is missing or differs from it, write new `types` (with `type` = the list joined with `; `), `keywordsSv`, `keywordsDe`, `keywordsEn` and the new `keywordsSource`. Derive `types` from what the row describes (the model, the designer's known work, the words in `keywords` and `requirements`), in plain Danish (loftlampe, bordlampe, standerlampe, væglampe, stol, bord, sofabord, reol, kommode, spejl, magasinholder, plakat, vase, skål, glaskunst, keramik, ur, and so on). Leave it empty if the row could be several unrelated kinds (for example a designer who made both lamps and furniture, with no model). Translate generic words (pendel → taklampa / Hängelampe / pendant lamp, lampe → lampa / Lampe / lamp, bordlampe → bordslampa / Tischleuchte / table lamp, and so on). Keep names of models, designers and producers as they are, and add the spelling used in the country where it differs (Mørup → Mörup, Høyrup → Höyrup). 2 to 5 terms per language.
+3. Write the updated rows in one `db_write` (at most 50 ops per call), and say in the run note how many rows got new terms.
+
+Use the foreign terms as the searches on those platforms, together with model, designer and producer names. Danish platforms use `keywords`.
+
 ## 3. Start the subagents
 
-Search one platform at a time, in the order in `RUN.md` section 2. Within the platform, start one subagent per work unit: one target row that is `true` for the platform, or part of a large row. Run up to 3 at the same time (`RUN.md` section 4). If a platform has no rows set to `true`, it gets no units. Say so.
+Search one platform at a time, in the order in `RUN.md` section 2. Within the platform, start one subagent per work unit: one active target row, or part of a large row. Run up to 3 at the same time (`RUN.md` section 4).
 
 Every subagent works only in the user's Chrome (Claude in Chrome tools) in its own tab, and closes that tab at the end. It never uses headless browsers, curl, Playwright or ordinary web search.
 
@@ -155,7 +167,7 @@ There is no separate verification agent. The user decided this on 2026-11-20. Th
 
 1. **Open and read the listing as soon as it is found.** A search card is never enough on its own. Read the listing page: title, price (and any strike-through or auction price), condition, description, designer and producer fields, colour, location (postcode and town), listing date or "Sidst redigeret", reserved or sold marks, and the direct-purchase button. Price and location on a search card are often misaligned with the listing, so the listing page is the source for them. A candidate whose listing page cannot be read is reported as such and is not written as a find. Note in the run which listings were opened.
 2. **Use a script to collect the fields where the platform file has one** (DBA, Facebook Marketplace). The script reads the listing page and returns only these fields, so the conversation does not carry the whole page. Scripts only collect data. They never decide the status.
-3. **Judge identity from the listing page alone**, with `agents/qualification-rules.md` and the row's target block from section 2. Do not take over a conclusion from the search step (lamp name, status, caveats).
+3. **Judge identity from the listing page alone**, with `agents/qualification-rules.md` and the row's target block from section 2. Do not take over a conclusion from the search step (item name, status, caveats).
 4. **Set the status yourself.** `Bekræftet` only when the listing's own evidence (title, description or the designer and producer fields) supports model and type, and the photo does not contradict it. When the row has reference images, look at the listing photo. Otherwise use `Sandsynlig med forbehold` or `Uklar identitet`, and fill `check` with what the user must verify.
 5. **Write "Vurderet ud fra annoncen, ikke uafhængigt verificeret" in `note`** on every find. No second check exists, and the page must not suggest one does.
 6. **Skip finds the user has rated "skrald"** (feedback verdict). Never rewrite their feedback, and never change a find's `row` without a decision from the user.
@@ -179,19 +191,18 @@ In every case:
 - A find needs a listing URL, a price and evidence of the listing date (`listedAt`). Without all three, drop it and say why in the run's coverage. Exception: on platforms that show no listing date (Vinted, Facebook Marketplace, Gul og Gratis), follow `RUN.md` section 7. A missing date is never a reason to drop such a find.
 - Deduplicate on the find id (`<platform>-<listing id>`). A listing that already exists in `finds` is updated (section 6), never added twice. The same listing can fit several rows: keep it under its best-fitting row.
 - A platform that could not be searched is reported as not searched, never as "no finds".
-- A row that is not set to `true` for a platform is reported in the coverage as "fravalgt" for that platform, never as "no finds".
 - Do not say a platform was exhaustively checked if access, login, sorting or pagination limited the search.
 - Do not claim a listing is available unless the listing page supports it.
 - **Valuta (DKK).** `price`, `priceHistory` og `price` i `priceNote`-logikken skal altid være i DKK. Hvis annoncen oplyser en pris i EUR (fx `295 €`, `EUR 120`, `1.600 € VB`), omregnes med kurs **7,46** (DKK = EUR × 7,46, afrundet til hele kroner). Det oplyste EUR-beløb skrives i `priceNote` (fx `EUR 120, nuværende bud`), og `price` er den omregnede DKK-værdi. Et EUR-beløb må aldrig kopieres direkte til `price`. Svenske kroner (SEK) omregnes med ca. 0,68 DKK pr. SEK og skrives tilsvarende i `priceNote`. Kontroller efter hver skrivning, at `price` ≈ EUR × 7,46.
 - **Price fields.** If a price reads as more than one amount (for example `20002000`) or is above 10,000,000 kr., the find is not written with that price. Note the problem in `check`, mark the find for manual review, and do not guess the price.
-- **Status "Bekræftet".** Use only when the listing page supports all criteria: identity, designer or producer, colour, price, direct purchase and listing date. If any criterion is missing or only seen in a title, the status is "Sandsynlig med forbehold".
+- **Status "Bekræftet".** Use only when the listing page supports all criteria: identity, designer or producer, the row's requirements, price, direct purchase and listing date. If any criterion is missing or only seen in a title, the status is "Sandsynlig med forbehold".
 
 ## 6. Write to the page database
 
 Use `db_write` with several `ops` in one call where you write more than a couple of documents (up to 50 ops per call, one call at a time, and wait 2 seconds after a large call). Pin every change to an existing document with `ifVersion`. Use the field names in `templates/FIND_SCHEMA.md`.
 
 1. **Targets.** Make sure `targets/<slug>-row-<N>` exists for every row the user has defined. The user edits `targets` on the page; never change a target's search criteria yourself. Only add missing `model`, `designers` or `producers` structure if a document lacks them, and keep a manufacturer (for example `&Tradition`) under `producers`.
-2. **New finds.** Create `finds/<id>` as described in `templates/FIND_SCHEMA.md`. Set `image` to the first product photo's URL (see the schema). For every new find on every platform and in every category (lamper, mobler, plakater and any later category), also set `thumb` to a 306 px JPEG thumbnail of that photo (the width of DBA search-result images), as a `data:image/jpeg;base64,...` string (see the schema). A find without a readable photo gets neither field. **If a thumbnail cannot be made** (no local computer or ImageMagick, no canvas export because of CORS), still set `image` and leave `thumb` out: the page shows `f.thumb || f.image`, so the plain URL is enough (`og:image` is read in the browser, no image download needed). Facebook Marketplace `scontent` URLs are signed and expire, so for Facebook a `thumb` is preferred when one can be made. Never write the generic site logo as `image` (on DBA a sold or removed listing returns `https://www.dba.dk/android-chrome-192x192.png`): leave `image` out and say so in `check` or the run note. Set `type` from what the listing shows (bordlampe, loftlampe, standerlampe, væglampe). If the listing does not say, use the target's `types`. When that has several types, pick the one the photos and title support, or say in `check` that the type is unclear. Set `colors` from the listing (plain colour names, main colour first). Set `firstSeen` and `lastChecked` to the run time, `available` to `ja` only if the listing page supports it (otherwise `ukendt`), and `priceHistory` to one entry with today's date.
+2. **New finds.** Create `finds/<id>` as described in `templates/FIND_SCHEMA.md`. Set `image` to the first product photo's URL (see the schema). For every new find on every platform and in every category (lamper, mobler, plakater and any later category), also set `thumb` to a 306 px JPEG thumbnail of that photo (the width of DBA search-result images), as a `data:image/jpeg;base64,...` string (see the schema). A find without a readable photo gets neither field. **If a thumbnail cannot be made** (no local computer or ImageMagick, no canvas export because of CORS), still set `image` and leave `thumb` out: the page shows `f.thumb || f.image`, so the plain URL is enough (`og:image` is read in the browser, no image download needed). Facebook Marketplace `scontent` URLs are signed and expire, so for Facebook a `thumb` is preferred when one can be made. Never write the generic site logo as `image` (on DBA a sold or removed listing returns `https://www.dba.dk/android-chrome-192x192.png`): leave `image` out and say so in `check` or the run note. Set `type` from what the listing shows (for example bordlampe, loftlampe, stol, sofabord, plakat, vase). If the listing does not say, use the target's `types`. When that has several types, pick the one the photos and title support, or say in `check` that the type is unclear. Set `colors` from the listing (plain colour names, main colour first). Set `firstSeen` and `lastChecked` to the run time, `available` to `ja` only if the listing page supports it (otherwise `ukendt`), and `priceHistory` to one entry with today's date.
 3. **Known finds (from section 1a and from new searches).**
    - Price: if the current price differs from `price`, set `price` to the new value and append `{"d":"dd.mm","p":<new>}` to `priceHistory`. Never rewrite earlier entries. Update `priceNote` only if the listing says so.
    - Availability: `Ja` → `available: "ja"`; `Nej` → `available: "nej"` and `goneAt` = run time; `Reserveret` → `available: "ukendt"` and say "reserveret" in `note`; `Uklar` → `available: "ukendt"`. If a removed find is online again, set `available: "ja"` and remove `goneAt` (`{"__delete__": true}`).

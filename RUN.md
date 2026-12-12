@@ -98,7 +98,7 @@ Set the model on every subagent you start (the `model` field of the Agent tool).
 |---|---|---|
 | search (`search` units) | `haiku` | Runs the searches, pages through results, and notes candidates. The writer judges them from the listing pages. |
 | availability (`check` units) | `haiku` | Opens links and reads whether the listing is still for sale. |
-| writer (`write` units) | `sonnet` | Judges identity, colour, price and date from the listing page, then writes. No one checks it afterwards, so it uses the stronger model. |
+| writer (`write` units) | `sonnet` | Judges identity, the row's requirements, price and date from the listing page, then writes. No one checks it afterwards, so it uses the stronger model. |
 
 **Escalation.** If a Haiku unit comes back unusable, start it again once with `sonnet` and say so in the unit's `note`. Unusable means one of these:
 - The answer is not in the format in section 6.
